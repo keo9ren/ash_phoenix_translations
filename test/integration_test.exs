@@ -378,6 +378,20 @@ defmodule AshPhoenixTranslations.IntegrationTest do
       assert :fr in locales
     end
 
+    test "field reads and completeness accept mixed locale keys", %{product: product} do
+      product = %{product | name_translations: %{"fr" => "Produit", "es" => "", en: "Product"}}
+      assert AshPhoenixTranslations.translate_field(product, :name, :fr) == "Produit"
+      assert AshPhoenixTranslations.translate_field(product, :name, "en") == "Product"
+      assert_in_delta AshPhoenixTranslations.translation_completeness(product), 33.33, 0.01
+
+      assert AshPhoenixTranslations.Helpers.translate_field(product, :name, :fr) == "Produit"
+
+      assert AshPhoenixTranslations.Helpers.translation_completeness(product,
+               fields: [:name],
+               locales: [:fr, :es]
+             ) == 50.0
+    end
+
     test "translation_completeness/1 calculates percentage", %{product: product} do
       # Name has all 3 locales, description has none
       # Total: 6 possible translations, 3 complete

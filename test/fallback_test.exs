@@ -11,6 +11,20 @@ defmodule AshPhoenixTranslations.FallbackTest do
   alias AshPhoenixTranslations.Fallback
 
   describe "get_translation/3" do
+    test "resolves string and mixed keys before falling back" do
+      translations = %{"en" => "Hello", "fr" => "Bonjour"}
+      assert Fallback.get_translation(translations, :fr) == "Bonjour"
+      assert Fallback.get_translation(translations, "fr_CA") == "Bonjour"
+      assert Fallback.get_translation(Map.put(translations, :fr, "Salut"), "fr") == "Salut"
+      assert Fallback.get_translation(Map.put(translations, :fr, ""), :fr) == "Bonjour"
+      assert Fallback.get_translation(%{translations | "fr" => nil}, :fr) == "Hello"
+
+      assert Fallback.get_translation(
+               %{"custom_locale_xyz" => "Custom", en: "Hello"},
+               "custom_locale_xyz"
+             ) == "Custom"
+    end
+
     test "returns translation for exact locale match" do
       translations = %{
         en: "Product",
@@ -155,10 +169,11 @@ defmodule AshPhoenixTranslations.FallbackTest do
 
       chain = Fallback.build_fallback_chain(:fr_CA, :en, available)
 
-      # Chain should contain fr_CA
-      assert :fr_CA in chain
-      # fr might be in the chain if the atom exists (as language base)
-      # The order depends on the implementation's fallback logic
+      assert chain == [:fr_CA, :fr, :en]
+      translations = %{fr: "France", fr_CA: "Canada", en: "English"}
+      assert Fallback.get_translation(translations, :fr_CA) == "Canada"
+      assert Fallback.get_translation(Map.delete(translations, :fr_CA), :fr_CA) == "France"
+      assert Fallback.get_translation(%{translations | fr_CA: ""}, :fr_CA) == "France"
     end
 
     test "avoids duplicates in chain" do
@@ -284,14 +299,7 @@ defmodule AshPhoenixTranslations.FallbackTest do
 
       result = Fallback.merge_translations(primary, secondary)
 
-      # Map.merge(secondary, primary, ...) uses secondary as base
-      # The callback keeps v1 (from secondary) only when primary's value is nil or ""
-      # Since primary has non-empty :en, it uses secondary's :en
-      # This is the actual merge behavior
-      assert result[:es] == "Producto Primario"
-      assert result[:fr] == "Produit Secondaire"
-      # Note: the en value depends on the merge callback logic
-      assert Map.has_key?(result, :en)
+      assert result == %{en: "Primary Product", es: "Producto Primario", fr: "Produit Secondaire"}
     end
 
     test "uses secondary value when primary is empty string" do

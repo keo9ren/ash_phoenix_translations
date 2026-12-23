@@ -3,7 +3,7 @@ defmodule AshPhoenixTranslations.Fallback do
   Handles fallback logic for missing translations.
 
   Provides a fallback chain:
-  1. Requested locale
+  1. Requested locale, then its base language for regional locales
   2. Fallback locale (if configured)
   3. Default locale (usually :en)
   4. First available translation
@@ -14,6 +14,9 @@ defmodule AshPhoenixTranslations.Fallback do
 
   @doc """
   Gets a translation with fallback support.
+
+  Locale keys may be atoms or strings. A nonempty atom entry takes
+  precedence over its string equivalent. Nil and empty strings are missing.
 
   ## Options
 
@@ -34,7 +37,7 @@ defmodule AshPhoenixTranslations.Fallback do
     # Try each locale in the chain
     result =
       Enum.find_value(fallback_chain, fn loc ->
-        case Map.get(translations, loc) do
+        case exact_translation(translations, loc) do
           nil -> nil
           # Treat empty strings as missing
           "" -> nil
@@ -68,7 +71,7 @@ defmodule AshPhoenixTranslations.Fallback do
   ## Examples
 
       iex> build_fallback_chain(:fr_CA, :fr, [:en, :fr, :fr_CA, :es])
-      [:fr_CA, :fr, :en]
+      [:fr_CA, :fr, :en, :es]
       
       iex> build_fallback_chain(:de, :en, [:en, :es])
       [:de, :en, :es]
@@ -78,52 +81,27 @@ defmodule AshPhoenixTranslations.Fallback do
     fallback = normalize_locale(fallback)
     available = Enum.map(available_locales, &normalize_locale/1)
 
-    chain = [locale]
-
-    # Add language variant if locale is specific (e.g., fr_CA -> fr)
-    chain =
-      case locale do
-        loc when is_atom(loc) ->
-          case Atom.to_string(loc) do
-            <<lang::binary-size(2), "_", _rest::binary>> ->
-              safe_lang =
-                try do
-                  String.to_existing_atom(lang)
-                rescue
-                  ArgumentError -> nil
-                end
-
-              if safe_lang,
-                do: [safe_lang | chain] |> Enum.reverse() |> Enum.reverse(),
-                else: chain
-
-            _ ->
-              chain
-          end
-
-        _ ->
-          chain
+    base =
+      case to_string(locale) do
+        <<lang::binary-size(2), "_", _rest::binary>> -> normalize_locale(lang)
+        _ -> nil
       end
 
-    # Add configured fallback
-    chain =
-      if fallback && fallback not in chain do
-        [fallback | Enum.reverse(chain)] |> Enum.reverse()
-      else
-        chain
-      end
+    [locale, base, fallback, @default_locale | available]
+    |> Enum.reject(&is_nil/1)
+    |> Enum.uniq()
+  end
 
-    # Add default locale if not already in chain
-    chain =
-      if @default_locale not in chain do
-        [@default_locale | Enum.reverse(chain)] |> Enum.reverse()
-      else
-        chain
-      end
+  @doc false
+  def exact_translation(nil, _locale), do: nil
 
-    # Add any remaining available locales
-    remaining = available -- chain
-    chain ++ remaining
+  def exact_translation(translations, locale) do
+    key = normalize_locale(locale)
+
+    case Map.get(translations, key) do
+      blank when blank in [nil, ""] -> Map.get(translations, to_string(key), blank)
+      value -> value
+    end
   end
 
   @doc """
@@ -136,7 +114,7 @@ defmodule AshPhoenixTranslations.Fallback do
 
     missing =
       Enum.filter(required, fn locale ->
-        case Map.get(translations, locale) do
+        case exact_translation(translations, locale) do
           nil -> true
           "" -> true
           _ -> false
@@ -189,8 +167,8 @@ defmodule AshPhoenixTranslations.Fallback do
   Useful for combining user translations with defaults.
   """
   def merge_translations(primary, secondary) when is_map(primary) and is_map(secondary) do
-    Map.merge(secondary, primary, fn _key, v1, v2 ->
-      if v1 && v1 != "", do: v1, else: v2
+    Map.merge(primary, secondary, fn _key, preferred, backup ->
+      if preferred in [nil, ""], do: backup, else: preferred
     end)
   end
 
@@ -201,7 +179,7 @@ defmodule AshPhoenixTranslations.Fallback do
   defp normalize_locale(locale) when is_binary(locale) do
     String.to_existing_atom(locale)
   rescue
-    ArgumentError -> @default_locale
+    ArgumentError -> locale
   end
 
   defp normalize_locale(locale) when is_atom(locale), do: locale

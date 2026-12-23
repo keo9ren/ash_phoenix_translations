@@ -1574,8 +1574,11 @@ defmodule AshPhoenixTranslations do
     storage_field = AshPhoenixTranslations.Info.storage_field(field)
 
     case Map.get(resource, storage_field) do
-      nil -> nil
-      translations when is_map(translations) -> Map.get(translations, locale)
+      nil ->
+        nil
+
+      translations when is_map(translations) ->
+        AshPhoenixTranslations.Fallback.exact_translation(translations, locale)
     end
   end
 
@@ -1997,7 +2000,7 @@ defmodule AshPhoenixTranslations do
 
   # Helper function to reduce nesting depth in translation_completeness/1
   defp has_translation?(translations, locale) do
-    case Map.get(translations, locale) do
+    case AshPhoenixTranslations.Fallback.exact_translation(translations, locale) do
       nil -> false
       "" -> false
       _ -> true

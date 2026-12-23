@@ -857,29 +857,7 @@ defmodule AshPhoenixTranslations.Helpers do
   - `AshPhoenixTranslations.LocaleValidator` - Locale validation logic
   - `String.to_existing_atom/1` - Atom exhaustion prevention pattern
   """
-  def translate_field(resource, field, locale) when is_binary(locale) do
-    # SECURITY: Use String.to_existing_atom/1 to prevent atom exhaustion attacks
-    # This ensures we only convert to atoms that already exist in the atom table
-    safe_locale =
-      try do
-        String.to_existing_atom(locale)
-      rescue
-        ArgumentError ->
-          # Log security event for monitoring
-          Logger.warning("Invalid locale conversion attempted",
-            locale: locale,
-            resource: resource.__struct__,
-            field: field
-          )
-
-          # Fallback to default locale instead of creating new atoms
-          :en
-      end
-
-    translate_field(resource, field, safe_locale)
-  end
-
-  def translate_field(resource, field, locale) when is_atom(locale) do
+  def translate_field(resource, field, locale) when is_binary(locale) or is_atom(locale) do
     storage_field = :"#{field}_translations"
 
     case Map.get(resource, storage_field) do
@@ -887,7 +865,7 @@ defmodule AshPhoenixTranslations.Helpers do
         nil
 
       translations when is_map(translations) ->
-        Map.get(translations, locale) || Map.get(translations, to_string(locale))
+        AshPhoenixTranslations.Fallback.exact_translation(translations, locale)
 
       _ ->
         nil
@@ -1876,7 +1854,7 @@ defmodule AshPhoenixTranslations.Helpers do
 
         count =
           Enum.count(locales, fn locale ->
-            translation = Map.get(translations, locale)
+            translation = AshPhoenixTranslations.Fallback.exact_translation(translations, locale)
             translation && translation != ""
           end)
 
