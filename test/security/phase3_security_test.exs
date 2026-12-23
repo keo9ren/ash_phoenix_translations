@@ -12,17 +12,8 @@ defmodule AshPhoenixTranslations.Phase3SecurityTest do
   }
 
   setup do
-    # Start cache and rate limiter for tests
-    {:ok, _} = Cache.start_link()
-    {:ok, _} = RateLimiter.start_link()
-
-    # Clear state
-    Cache.clear()
-
-    on_exit(fn ->
-      Cache.clear()
-    end)
-
+    start_supervised!(Cache)
+    start_supervised!(RateLimiter)
     :ok
   end
 

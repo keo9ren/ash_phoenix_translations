@@ -17,14 +17,7 @@ defmodule AshPhoenixTranslations.RateLimiterTest do
   alias AshPhoenixTranslations.RateLimiter
 
   setup do
-    # Stop any existing rate limiter to ensure clean state
-    case Process.whereis(RateLimiter) do
-      nil -> :ok
-      pid -> GenServer.stop(pid, :normal, 5000)
-    end
-
-    # Start fresh rate limiter for each test
-    {:ok, _pid} = RateLimiter.start_link()
+    start_supervised!(RateLimiter)
 
     # Create unique identifiers for each test to avoid interference
     identifier = "test_user_#{:rand.uniform(1_000_000)}"
