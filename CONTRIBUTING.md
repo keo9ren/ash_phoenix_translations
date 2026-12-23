@@ -412,6 +412,22 @@ mix test test/ash_phoenix_translations_test.exs:42
 mix test.watch
 ```
 
+#### PostgreSQL JSONB integration test
+
+CI runs this test against PostgreSQL 16. Locally, use a dedicated test database
+and a role with permission to create tables. With PostgreSQL running, adjust the
+connection details for your installation and run the following commands.
+
+```bash
+createdb -h localhost -U postgres ash_translations_test
+export ASH_POSTGRES_TEST_URL=ecto://postgres:postgres@localhost:5432/ash_translations_test
+mix test test/postgres_test.exs
+```
+
+The test creates its table inside an Ecto SQL Sandbox transaction that rolls
+back at the end. No migrations are required. With the variable set, `mix test`
+includes this test. Unset it to run the suite without PostgreSQL.
+
 ### 4. Test Utilities
 
 Use the provided test factories and helpers:
